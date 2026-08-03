@@ -70,7 +70,6 @@ Backuper держит несколько простых заданий бэка�
 - [Расписание](https://github.com/d-shorkin/backuper/wiki/Schedule)
 - [Модель задания](https://github.com/d-shorkin/backuper/wiki/Job-model)
 - [Трей, автозапуск, CI](https://github.com/d-shorkin/backuper/wiki/Tray-CI)
-- [Ограничения MVP](https://github.com/d-shorkin/backuper/wiki/Limitations)
 
 Как впервые залить Wiki: см. [`docs/wiki/README.md`](docs/wiki/README.md).
 
