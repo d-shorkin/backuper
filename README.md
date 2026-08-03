@@ -26,11 +26,11 @@ Backuper держит несколько простых заданий бэка�
 
 ### Список заданий
 
-![Список заданий](docs/screenshots/jobs.png)
+![Список заданий](https://raw.githubusercontent.com/wiki/d-shorkin/backuper/screenshots/jobs.png)
 
 ### Настройка задания
 
-![Форма задания](docs/screenshots/job-form.png)
+![Форма задания](https://raw.githubusercontent.com/wiki/d-shorkin/backuper/screenshots/job-form.png)
 
 ---
 
@@ -63,15 +63,13 @@ Backuper держит несколько простых заданий бэка�
 
 ## Документация
 
-Техническая информация вынесена в **Wiki** (исходники страниц также в `docs/wiki/`):
+Техническая информация — в [Wiki](https://github.com/d-shorkin/backuper/wiki):
 
 - [Сборка и разработка](https://github.com/d-shorkin/backuper/wiki/Building)
 - [Portable и данные](https://github.com/d-shorkin/backuper/wiki/Portable)
 - [Расписание](https://github.com/d-shorkin/backuper/wiki/Schedule)
 - [Модель задания](https://github.com/d-shorkin/backuper/wiki/Job-model)
 - [Трей, автозапуск, CI](https://github.com/d-shorkin/backuper/wiki/Tray-CI)
-
-Как впервые залить Wiki: см. [`docs/wiki/README.md`](docs/wiki/README.md).
 
 ---
 
