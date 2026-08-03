@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Backuper</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <nav class="tabs" role="tablist" aria-label="Разделы">
+        <button class="tab is-active" data-tab="jobs" role="tab" aria-selected="true">
+          Задания
+        </button>
+        <button class="tab" data-tab="history" role="tab" aria-selected="false">
+          История
+        </button>
+        <button class="tab" data-tab="settings" role="tab" aria-selected="false">
+          Настройки
+        </button>
+      </nav>
+
+      <main class="panels">
+        <section id="panel-jobs" class="panel is-active" role="tabpanel">
+          <div class="panel-toolbar">
+            <h2>Задания бэкапа</h2>
+            <button type="button" class="btn btn-primary" id="btn-add-job">
+              Добавить задание
+            </button>
+          </div>
+          <div id="jobs-list" class="jobs-list empty-state">Нет заданий</div>
+        </section>
+
+        <section id="panel-history" class="panel" role="tabpanel" hidden>
+          <div class="panel-toolbar">
+            <h2>История</h2>
+            <button type="button" class="btn" id="btn-refresh-history">Обновить</button>
+          </div>
+          <div id="history-list" class="history-list empty-state">Записей пока нет</div>
+        </section>
+
+        <section id="panel-settings" class="panel" role="tabpanel" hidden>
+          <div class="panel-toolbar">
+            <h2>Настройки</h2>
+          </div>
+          <form id="settings-form" class="settings-form">
+            <label class="switch-row">
+              <input type="checkbox" id="setting-autostart" />
+              <span>
+                <strong>Автозапуск с Windows</strong>
+                <small>Запускать Backuper при входе в систему (в трее, свёрнуто).</small>
+              </span>
+            </label>
+            <p id="autostart-status" class="settings-status">Статус автозапуска…</p>
+            <div class="settings-block">
+              <strong>Папка данных</strong>
+              <p id="data-dir-path" class="mono">…</p>
+              <small class="muted">
+                Конфиг, история и логи хранятся рядом с exe в каталоге <code>data/</code>.
+              </small>
+            </div>
+          </form>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <span id="status-line">Готово · закрытие окна скрывает в трей</span>
+      </footer>
+    </div>
+
+    <!-- Модалка задания -->
+    <div id="job-modal" class="modal" hidden>
+      <div class="modal-backdrop" data-close-modal></div>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="job-modal-title">
+        <div class="modal-head">
+          <h3 id="job-modal-title">Задание</h3>
+          <button type="button" class="btn btn-ghost" data-close-modal aria-label="Закрыть">✕</button>
+        </div>
+        <form id="job-form" class="job-form">
+          <input type="hidden" id="job-id" />
+
+          <label class="field">
+            <span>Имя</span>
+            <input id="job-name" required maxlength="120" placeholder="Например: Документы" />
+          </label>
+
+          <label class="field">
+            <span>Источник (один файл или папка)</span>
+            <div class="path-row">
+              <input id="job-source" required placeholder="C:\Users\…" />
+              <button type="button" class="btn" id="btn-pick-source-file">Файл</button>
+              <button type="button" class="btn" id="btn-pick-source-dir">Папка</button>
+            </div>
+          </label>
+
+          <label class="field">
+            <span>Назначение (папка)</span>
+            <div class="path-row">
+              <input id="job-destination" required placeholder="D:\Backups\…" />
+              <button type="button" class="btn" id="btn-pick-dest">Выбрать</button>
+            </div>
+          </label>
+
+          <fieldset class="field schedule-box">
+            <legend>Формат</legend>
+            <div class="radio-row">
+              <label><input type="radio" name="job-format" value="copy" checked /> Копия</label>
+              <label><input type="radio" name="job-format" value="zip" /> ZIP</label>
+            </div>
+
+            <div id="zip-level-wrap" class="schedule-fields" hidden>
+              <label class="field inline">
+                <span>Степень сжатия ZIP</span>
+                <select id="job-zip-level">
+                  <option value="0">0 — без сжатия (быстрее)</option>
+                  <option value="1">1 — минимальное</option>
+                  <option value="3">3 — слабое</option>
+                  <option value="6" selected>6 — обычное</option>
+                  <option value="9">9 — максимальное (медленнее)</option>
+                </select>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset class="field schedule-box">
+            <legend>Расписание</legend>
+            <label class="switch-inline">
+              <input type="checkbox" id="job-schedule-enabled" />
+              <span>Запускать по расписанию</span>
+            </label>
+
+            <div id="schedule-fields" class="schedule-fields" hidden>
+              <div class="mode-tabs" id="schedule-modes">
+                <button type="button" class="mode-tab is-active" data-mode="daily">Ежедневно</button>
+                <button type="button" class="mode-tab" data-mode="weekly">Еженедельно</button>
+                <button type="button" class="mode-tab" data-mode="monthly">Ежемесячно</button>
+                <button type="button" class="mode-tab" data-mode="interval">Интервал</button>
+                <button type="button" class="mode-tab" data-mode="advanced">Расширенный</button>
+              </div>
+
+              <div class="schedule-panel" data-schedule-panel="daily">
+                <label class="field inline">
+                  <span>Время</span>
+                  <input type="time" id="sch-daily-time" value="10:00" />
+                </label>
+              </div>
+
+              <div class="schedule-panel" data-schedule-panel="weekly" hidden>
+                <div class="weekday-grid" id="sch-weekdays">
+                  <label><input type="checkbox" value="1" /> Пн</label>
+                  <label><input type="checkbox" value="2" /> Вт</label>
+                  <label><input type="checkbox" value="3" /> Ср</label>
+                  <label><input type="checkbox" value="4" /> Чт</label>
+                  <label><input type="checkbox" value="5" /> Пт</label>
+                  <label><input type="checkbox" value="6" /> Сб</label>
+                  <label><input type="checkbox" value="7" /> Вс</label>
+                </div>
+                <label class="field inline">
+                  <span>Время</span>
+                  <input type="time" id="sch-weekly-time" value="10:00" />
+                </label>
+              </div>
+
+              <div class="schedule-panel" data-schedule-panel="monthly" hidden>
+                <label class="field inline">
+                  <span>День месяца</span>
+                  <select id="sch-monthly-day"></select>
+                </label>
+                <label class="field inline">
+                  <span>Время</span>
+                  <input type="time" id="sch-monthly-time" value="10:00" />
+                </label>
+              </div>
+
+              <div class="schedule-panel" data-schedule-panel="interval" hidden>
+                <div class="inline-gap">
+                  <label class="field inline">
+                    <span>Каждые</span>
+                    <input type="number" id="sch-interval-every" min="1" value="30" />
+                  </label>
+                  <label class="field inline">
+                    <span>Единица</span>
+                    <select id="sch-interval-unit">
+                      <option value="minutes">минут</option>
+                      <option value="hours">часов</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="inline-gap">
+                  <label class="field inline">
+                    <span>Окно с (опц.)</span>
+                    <input type="time" id="sch-window-from" />
+                  </label>
+                  <label class="field inline">
+                    <span>до</span>
+                    <input type="time" id="sch-window-to" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="schedule-panel" data-schedule-panel="advanced" hidden>
+                <label class="field">
+                  <span>Месяцы (пусто = каждый)</span>
+                  <input id="sch-adv-months" placeholder="1,3,6,12" />
+                </label>
+                <label class="field">
+                  <span>Дни недели 1–7 (пусто = любой; OR с днями месяца)</span>
+                  <input id="sch-adv-weekdays" placeholder="1,3,5" />
+                </label>
+                <label class="field">
+                  <span>Дни месяца (числа или last; пусто = любой)</span>
+                  <input id="sch-adv-dom" placeholder="1,15,last" />
+                </label>
+                <label class="field inline">
+                  <span>Время</span>
+                  <input type="time" id="sch-adv-time" value="10:00" />
+                </label>
+              </div>
+
+              <p class="next-run" id="next-run-preview">Следующий запуск: —</p>
+            </div>
+          </fieldset>
+
+          <fieldset class="field schedule-box">
+            <legend>Ротация версий</legend>
+            <label class="switch-inline">
+              <input type="checkbox" id="job-retention-enabled" />
+              <span>Включить ротацию версий</span>
+            </label>
+
+            <div id="retention-fields" class="schedule-fields" hidden>
+              <div class="inline-gap">
+                <label class="field inline">
+                  <span>Макс. возраст (дней)</span>
+                  <input type="number" id="job-max-age" min="1" placeholder="30" value="30" />
+                </label>
+                <label class="field inline">
+                  <span>Макс. число версий</span>
+                  <input type="number" id="job-max-count" min="1" placeholder="20" value="20" />
+                </label>
+              </div>
+              <small class="muted">Если заданы оба — применяются оба ограничения.</small>
+            </div>
+          </fieldset>
+
+          <label class="switch-inline">
+            <input type="checkbox" id="job-delete-source" />
+            <span>Удалить источник после успешного бэкапа</span>
+          </label>
+          <small class="muted delete-source-hint">
+            Файл или папка-источник будут удалены только если бэкап завершился без ошибок.
+            Не используйте, если назначение лежит внутри источника.
+          </small>
+
+          <div class="modal-actions">
+            <button type="button" class="btn btn-danger" id="btn-delete-job" hidden>Удалить</button>
+            <div class="spacer"></div>
+            <button type="button" class="btn" data-close-modal>Отмена</button>
+            <button type="submit" class="btn btn-primary">Сохранить</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
