@@ -1,13 +1,61 @@
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use chrono::Local;
 use tauri::{AppHandle, Emitter};
 
+use crate::logger;
 use crate::models::{AppSettings, HistoryEntry, Job};
 
 const HISTORY_LIMIT: usize = 200;
+
+fn is_blank_json(raw: &str) -> bool {
+    raw.chars().all(|c| c.is_whitespace() || c == '\0')
+}
+
+/// Атомарная запись: temp + fsync + replace, чтобы не оставлять обрезанный/нулевой JSON.
+fn atomic_write(path: &Path, raw: &str) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("нет родительской папки для {}", path.display()))?;
+    ensure_dir(parent)?;
+
+    let tmp = path.with_extension(format!(
+        "{}.tmp",
+        path.extension().and_then(|e| e.to_str()).unwrap_or("json")
+    ));
+
+    {
+        let mut file = fs::File::create(&tmp)
+            .map_err(|e| format!("не удалось создать {}: {e}", tmp.display()))?;
+        file.write_all(raw.as_bytes())
+            .map_err(|e| format!("не удалось записать {}: {e}", tmp.display()))?;
+        file.sync_all()
+            .map_err(|e| format!("не удалось sync {}: {e}", tmp.display()))?;
+    }
+
+    if path.exists() {
+        let bak = path.with_extension("bak");
+        let _ = fs::remove_file(&bak);
+        if let Err(e) = fs::rename(path, &bak) {
+            let _ = fs::remove_file(&tmp);
+            return Err(format!("не удалось подготовить {}: {e}", path.display()));
+        }
+        if let Err(e) = fs::rename(&tmp, path) {
+            let _ = fs::rename(&bak, path);
+            let _ = fs::remove_file(&tmp);
+            return Err(format!("не удалось заменить {}: {e}", path.display()));
+        }
+        let _ = fs::remove_file(&bak);
+    } else if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("не удалось сохранить {}: {e}", path.display()));
+    }
+
+    Ok(())
+}
 
 pub struct AppState {
     pub running_jobs: Mutex<std::collections::HashSet<String>>,
@@ -56,7 +104,7 @@ pub fn load_jobs(app: &AppHandle) -> Result<Vec<Job>, String> {
         return Ok(vec![]);
     }
     let raw = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    if raw.trim().is_empty() {
+    if is_blank_json(&raw) {
         return Ok(vec![]);
     }
     serde_json::from_str(&raw).map_err(|e| format!("jobs.json: {e}"))
@@ -65,7 +113,7 @@ pub fn load_jobs(app: &AppHandle) -> Result<Vec<Job>, String> {
 pub fn save_jobs(app: &AppHandle, jobs: &[Job]) -> Result<(), String> {
     let path = jobs_path(app)?;
     let raw = serde_json::to_string_pretty(jobs).map_err(|e| e.to_string())?;
-    fs::write(path, raw).map_err(|e| e.to_string())
+    atomic_write(&path, &raw)
 }
 
 pub fn load_settings(app: &AppHandle) -> Result<AppSettings, String> {
@@ -76,16 +124,35 @@ pub fn load_settings(app: &AppHandle) -> Result<AppSettings, String> {
         return Ok(s);
     }
     let raw = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    if raw.trim().is_empty() {
-        return Ok(AppSettings::default());
+    if is_blank_json(&raw) {
+        let s = AppSettings::default();
+        save_settings(app, &s)?;
+        return Ok(s);
     }
-    serde_json::from_str(&raw).map_err(|e| format!("settings.json: {e}"))
+    match serde_json::from_str(&raw) {
+        Ok(s) => Ok(s),
+        Err(e) => {
+            // Повреждённый файл (например, нули после сбоя записи) — бэкапим и пересоздаём.
+            let corrupt = path.with_extension("json.corrupt");
+            let _ = fs::write(&corrupt, raw.as_bytes());
+            logger::error(
+                app,
+                format!(
+                    "settings.json повреждён ({e}), восстановлен по умолчанию; копия: {}",
+                    corrupt.display()
+                ),
+            );
+            let s = AppSettings::default();
+            save_settings(app, &s)?;
+            Ok(s)
+        }
+    }
 }
 
 pub fn save_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), String> {
     let path = settings_path(app)?;
     let raw = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    fs::write(path, raw).map_err(|e| e.to_string())
+    atomic_write(&path, &raw)
 }
 
 pub fn load_history(app: &AppHandle) -> Result<Vec<HistoryEntry>, String> {
@@ -94,7 +161,7 @@ pub fn load_history(app: &AppHandle) -> Result<Vec<HistoryEntry>, String> {
         return Ok(vec![]);
     }
     let raw = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    if raw.trim().is_empty() {
+    if is_blank_json(&raw) {
         return Ok(vec![]);
     }
     serde_json::from_str(&raw).map_err(|e| format!("history.json: {e}"))
@@ -108,7 +175,7 @@ pub fn push_history(app: &AppHandle, entry: HistoryEntry) -> Result<(), String> 
     }
     let path = history_path(app)?;
     let raw = serde_json::to_string_pretty(&items).map_err(|e| e.to_string())?;
-    fs::write(path, raw).map_err(|e| e.to_string())
+    atomic_write(&path, &raw)
 }
 
 pub fn now_iso() -> String {
